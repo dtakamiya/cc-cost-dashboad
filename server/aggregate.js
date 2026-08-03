@@ -845,17 +845,17 @@ export function aggregate(records, { sessionLimit = DEFAULT_SESSION_LIMIT, compa
     costSplit.cacheWrite += c.cacheWrite;
     costSplit.cacheRead += c.cacheRead;
 
-    // キャッシュ書き込みを TTL（1h/5m）で振り分け。
+    // キャッシュ書き込みを TTL（1h/5m）で振り分け。costOf がトークン単位で按分済みなので、
+    // レコード単位のフラグ分岐は不要（1 レコードに 1h と 5m が混在しても正しく分かれる）。
     const create1h = r.cacheCreate1h || 0;
-    if (r.cache1h) {
-      cacheStats.create1hTokens += create1h;
-      cacheStats.create5mTokens += Math.max(0, r.cacheCreate - create1h);
-      cacheStats.write1hCost += c.cacheWrite;
-      cacheStats.premium1h += c.cacheWrite * PREMIUM_1H_FRACTION;
-    } else {
-      cacheStats.create5mTokens += r.cacheCreate;
-      cacheStats.write5mCost += c.cacheWrite;
-    }
+    const create5m = r.cacheCreate5m != null
+      ? r.cacheCreate5m
+      : Math.max(0, r.cacheCreate - create1h);
+    cacheStats.create1hTokens += create1h;
+    cacheStats.create5mTokens += create5m;
+    cacheStats.write1hCost += c.cacheWrite1h;
+    cacheStats.write5mCost += c.cacheWrite5m;
+    cacheStats.premium1h += c.cacheWrite1h * PREMIUM_1H_FRACTION;
 
     const m = byModel.get(r.model) || {
       cost: 0, tokens: 0, isFallback: c.isFallback,

@@ -18,9 +18,24 @@ export interface PricingMultipliers {
   cacheRead: number;
 }
 
+/** 期間限定価格の 1 区間。until / from は「その日を含む」境界（YYYY-MM-DD）。 */
+export interface DatedPrice {
+  from?: string;
+  until?: string;
+  input: number;
+  output: number;
+}
+
 export interface Pricing {
   models: Record<string, ModelPrice>;
   multipliers: PricingMultipliers;
+  /** 短縮エイリアス（sonnet/opus/haiku）→ 正式モデル名。 */
+  aliases?: Record<string, string>;
+  /** 同一モデルで日付により単価が変わるもの（例: claude-sonnet-5 の導入価格）。 */
+  datedPricing?: Record<string, DatedPrice[]>;
+  /** 価格表を公式ページと突き合わせた最終確認日（YYYY-MM-DD）。 */
+  lastVerified?: string;
+  sourceUrl?: string;
 }
 
 export interface DailyCost {

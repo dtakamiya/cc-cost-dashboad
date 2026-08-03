@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { loadRecords } from "./parser.js";
 import { aggregate, filterRecordsByPeriod, computeToolResultOutliers, computeDuplicateReads, enrichMcpServers, MCP_OUTPUT_CAP_TOKENS, BASH_OUTPUT_CAP_TOKENS } from "./aggregate.js";
 import { analyzeOverhead } from "./analyze.js";
-import { PRICING, CACHE_WRITE_5M_MULTIPLIER, CACHE_WRITE_1H_MULTIPLIER, CACHE_READ_MULTIPLIER, costOf } from "./pricing.js";
+import { PRICING, CACHE_WRITE_5M_MULTIPLIER, CACHE_WRITE_1H_MULTIPLIER, CACHE_READ_MULTIPLIER, costOf, MODEL_ALIASES, DATED_PRICING, PRICING_LAST_VERIFIED, PRICING_SOURCE_URL } from "./pricing.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, "..", "dist");
@@ -238,6 +238,11 @@ app.get("/api/pricing", (_req, res) => {
       cacheWrite1h: CACHE_WRITE_1H_MULTIPLIER,
       cacheRead: CACHE_READ_MULTIPLIER,
     },
+    // 以下は追加フィールド。既存の models / multipliers の形は変えない。
+    aliases: MODEL_ALIASES,
+    datedPricing: DATED_PRICING,
+    lastVerified: PRICING_LAST_VERIFIED,
+    sourceUrl: PRICING_SOURCE_URL,
   });
 });
 
