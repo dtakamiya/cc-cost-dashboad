@@ -146,16 +146,28 @@ describe("loadRecords - キャッシュ作成の TTL 内訳", () => {
     expect(r.cache1h).toBe(true);
   });
 
+  it("1h のみで5mキーが無い行は cacheCreate5m が null（0ではない）", async () => {
+    const r = await loadWithCacheCreation({ ephemeral_1h_input_tokens: 400 });
+    expect(r.cacheCreate5m).toBeNull();
+  });
+
   it("5m のみなら cache1h=false", async () => {
     const r = await loadWithCacheCreation({ ephemeral_5m_input_tokens: 1000 });
     expect(r.cache1h).toBe(false);
   });
 
-  it("cache_creation が無い行は 1h/5m とも 0、cache1h=false", async () => {
+  it("cache_creation が無い行は cacheCreate1h=0, cache1h=false", async () => {
     const r = await loadWithCacheCreation(null);
     expect(r.cacheCreate1h).toBe(0);
-    expect(r.cacheCreate5m).toBe(0);
     expect(r.cache1h).toBe(false);
+  });
+
+  // cacheCreate5m は「内訳なし」と「5m が実際に0トークン」を区別する必要がある。
+  // 0 にすると costOf/aggregate.js の差分推定フォールバックが働かず、
+  // キャッシュ書き込みコストが消失するため null にする（下の pricing.js 側テストで検証）。
+  it("cache_creation が無い行は cacheCreate5m が null（差分推定を有効にするため0にしない）", async () => {
+    const r = await loadWithCacheCreation(null);
+    expect(r.cacheCreate5m).toBeNull();
   });
 });
 

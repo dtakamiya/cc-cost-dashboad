@@ -44,7 +44,11 @@ function toRecord(obj) {
   // TTL 別のキャッシュ作成トークン。コストは 1h=×2 / 5m=×1.25 とトークン単位で按分するため、
   // 両方を実フィールドから読む（cacheCreate1h + cacheCreate5m === cacheCreate）。
   const cacheCreate1h = cc.ephemeral_1h_input_tokens || 0;
-  const cacheCreate5m = cc.ephemeral_5m_input_tokens || 0;
+  // cache_creation.ephemeral_5m_input_tokens が無いレコード（内訳なしの旧ログ）は
+  // null にする。0 にすると costOf/aggregate.js 側の「内訳なしは差分推定」という
+  // null チェックが働かず、cacheCreate1h も 0 の場合にキャッシュ書き込みコストが
+  // 消失する（0 は「5m が実際に 0 トークン」という意味になってしまうため）。
+  const cacheCreate5m = cc.ephemeral_5m_input_tokens ?? null;
   // cache1h はキャッシュ失効判定（aggregate.js の TTL 比較）専用のフラグ。
   // コスト計算には使わない（使うと 5m 分まで ×2 になり過大計上になる）。
   const cache1h = cacheCreate1h > 0;
