@@ -41,8 +41,12 @@ function toRecord(obj) {
 
   const cacheCreate = usage.cache_creation_input_tokens || 0;
   const cc = usage.cache_creation || {};
-  // 1h キャッシュ作成トークン（TTL 損益分岐分析に使用）。存在すれば 1h 単価扱い。
+  // TTL 別のキャッシュ作成トークン。コストは 1h=×2 / 5m=×1.25 とトークン単位で按分するため、
+  // 両方を実フィールドから読む（cacheCreate1h + cacheCreate5m === cacheCreate）。
   const cacheCreate1h = cc.ephemeral_1h_input_tokens || 0;
+  const cacheCreate5m = cc.ephemeral_5m_input_tokens || 0;
+  // cache1h はキャッシュ失効判定（aggregate.js の TTL 比較）専用のフラグ。
+  // コスト計算には使わない（使うと 5m 分まで ×2 になり過大計上になる）。
   const cache1h = cacheCreate1h > 0;
 
   const { thinkingTokensApprox, hasThinking, thinkingBlockCount } = extractThinkingStats(msg.content);
@@ -56,6 +60,7 @@ function toRecord(obj) {
     output: usage.output_tokens || 0,
     cacheCreate,
     cacheCreate1h,
+    cacheCreate5m,
     cacheRead: usage.cache_read_input_tokens || 0,
     cache1h,
     isSidechain: obj.isSidechain === true,

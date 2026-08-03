@@ -66,12 +66,38 @@ describe("aggregate cacheStats", () => {
 
   it("混在: create1hTokens + create5mTokens === tokenSplit.cacheCreate", () => {
     const s = aggregate([
-      rec({ sessionId: "a", cacheCreate: 800, cacheCreate1h: 800, cache1h: true }),
-      rec({ sessionId: "b", cacheCreate: 1200, cacheCreate1h: 0, cache1h: false }),
-      rec({ sessionId: "c", cacheCreate: 500, cacheCreate1h: 300, cache1h: true }),
+      rec({ sessionId: "a", cacheCreate: 800, cacheCreate1h: 800, cacheCreate5m: 0, cache1h: true }),
+      rec({ sessionId: "b", cacheCreate: 1200, cacheCreate1h: 0, cacheCreate5m: 1200, cache1h: false }),
+      rec({ sessionId: "c", cacheCreate: 500, cacheCreate1h: 300, cacheCreate5m: 200, cache1h: true }),
     ]);
     const { cacheStats, tokenSplit } = s;
     expect(cacheStats.create1hTokens + cacheStats.create5mTokens).toBe(tokenSplit.cacheCreate);
+  });
+
+  // 旧実装は cache1h フラグで cacheCreate 全量を write1hCost に入れていたため、
+  // 1 レコード内に 1h と 5m が混在すると 5m 分まで 1h 単価で計上されていた。
+  it("1レコード内に1hと5mが混在すると write1hCost と write5mCost が両方 > 0 になる", () => {
+    const s = aggregate([
+      rec({ cacheCreate: 1000, cacheCreate1h: 400, cacheCreate5m: 600, cache1h: true }),
+    ]);
+    expect(s.cacheStats.write1hCost).toBeGreaterThan(0);
+    expect(s.cacheStats.write5mCost).toBeGreaterThan(0);
+  });
+
+  it("混在レコードの write1hCost が 1h 分のトークンのみに ×2 を掛けた額になる", () => {
+    const s = aggregate([
+      rec({ cacheCreate: 1000, cacheCreate1h: 400, cacheCreate5m: 600, cache1h: true }),
+    ]);
+    expect(s.cacheStats.write1hCost).toBeCloseTo(400 * INPUT_USD * 2, 10);
+  });
+
+  it("write1hCost + write5mCost === costSplit.cacheWrite", () => {
+    const s = aggregate([
+      rec({ cacheCreate: 1000, cacheCreate1h: 400, cacheCreate5m: 600, cache1h: true }),
+      rec({ sessionId: "s2", cacheCreate: 2000, cacheCreate1h: 0, cacheCreate5m: 2000 }),
+    ]);
+    const { cacheStats, costSplit } = s;
+    expect(cacheStats.write1hCost + cacheStats.write5mCost).toBeCloseTo(costSplit.cacheWrite, 10);
   });
 
   it("readSavings = costSplit.cacheRead × 9、roiNet = readSavings − writeCost", () => {

@@ -89,6 +89,76 @@ describe("loadRecords - isSidechain", () => {
   });
 });
 
+describe("loadRecords - キャッシュ作成の TTL 内訳", () => {
+  let originalEnv;
+
+  beforeEach(() => {
+    originalEnv = process.env.CLAUDE_LOGS_DIR;
+  });
+
+  afterEach(() => {
+    if (originalEnv === undefined) delete process.env.CLAUDE_LOGS_DIR;
+    else process.env.CLAUDE_LOGS_DIR = originalEnv;
+  });
+
+  // usage.cache_creation を持つ 1 行だけのログを作り、records[0] を返す。
+  async function loadWithCacheCreation(cacheCreation) {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "parser-cache-ttl-test-"));
+    const projectDir = path.join(tmpDir, "project1");
+    fs.mkdirSync(projectDir, { recursive: true });
+    const usage = { input_tokens: 10, output_tokens: 5, cache_creation_input_tokens: 1000 };
+    if (cacheCreation) usage.cache_creation = cacheCreation;
+    const line = JSON.stringify({
+      type: "assistant",
+      timestamp: "2026-06-28T00:00:00.000Z",
+      sessionId: "test-session",
+      cwd: "/tmp",
+      message: { model: "claude-haiku-4-5-20251001", usage },
+    });
+    fs.writeFileSync(path.join(projectDir, "session.jsonl"), line + "\n");
+    try {
+      process.env.CLAUDE_LOGS_DIR = tmpDir;
+      const { records } = await loadRecords();
+      return records[0];
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  it("ephemeral_5m_input_tokens を cacheCreate5m として読む", async () => {
+    const r = await loadWithCacheCreation({
+      ephemeral_5m_input_tokens: 600,
+      ephemeral_1h_input_tokens: 400,
+    });
+    expect(r.cacheCreate5m).toBe(600);
+  });
+
+  it("ephemeral_1h_input_tokens を cacheCreate1h として読む", async () => {
+    const r = await loadWithCacheCreation({
+      ephemeral_5m_input_tokens: 600,
+      ephemeral_1h_input_tokens: 400,
+    });
+    expect(r.cacheCreate1h).toBe(400);
+  });
+
+  it("1h が正なら cache1h=true（TTL 判定用フラグ）", async () => {
+    const r = await loadWithCacheCreation({ ephemeral_1h_input_tokens: 400 });
+    expect(r.cache1h).toBe(true);
+  });
+
+  it("5m のみなら cache1h=false", async () => {
+    const r = await loadWithCacheCreation({ ephemeral_5m_input_tokens: 1000 });
+    expect(r.cache1h).toBe(false);
+  });
+
+  it("cache_creation が無い行は 1h/5m とも 0、cache1h=false", async () => {
+    const r = await loadWithCacheCreation(null);
+    expect(r.cacheCreate1h).toBe(0);
+    expect(r.cacheCreate5m).toBe(0);
+    expect(r.cache1h).toBe(false);
+  });
+});
+
 describe("loadRecords - 解析品質メタデータ", () => {
   let originalEnv;
 
@@ -353,7 +423,9 @@ describe("loadRecords - CLAUDE_LOGS_DIR", () => {
 
   it("CLAUDE_LOGS_DIR が空文字列の場合はデフォルト（~/.claude/projects）にフォールバックする", async () => {
     const expectedDir = path.join(os.homedir(), ".claude", "projects");
-    const spy = vi.spyOn(fs, "readdirSync");
+    // 実在する ~/.claude/projects を丸ごと読むと、ログ量によっては数秒かかりタイムアウトする。
+    // 検証したいのは「どのディレクトリを読みに行くか」だけなので、走査結果は空に差し替える。
+    const spy = vi.spyOn(fs, "readdirSync").mockReturnValue([]);
     process.env.CLAUDE_LOGS_DIR = "";
     try {
       await loadRecords();
